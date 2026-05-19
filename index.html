@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>nonmp3 - Редактор тегов</title>
+    <!-- Подключаем библиотеку для записи ID3 тегов прямо в браузере -->
+    <script src="https://cdn.jsdelivr.net/npm/browser-id3-writer@4.4.0/dist/browser-id3-writer.min.js"></script>
+    <style>
+        /* Базовые переменные для тем (светлая/темная) */
+        :root {
+            --bg-color: #f0f2f5;
+            --circle-1: #ffb8d2;
+            --circle-2: #c4d9ff;
+            --glass-bg: rgba(255, 255, 255, 0.4);
+            --glass-border: rgba(255, 255, 255, 0.6);
+            --glass-shadow: rgba(31, 38, 135, 0.15);
+            --text-color: #2d3436;
+            --input-bg: rgba(255, 255, 255, 0.5);
+            --accent: #6c5ce7;
+            --accent-hover: #5b4bc4;
+        }
+
+        [data-theme="dark"] {
+            --bg-color: #0f172a;
+            --circle-1: #4c1d95;
+            --circle-2: #0e7490;
+            --glass-bg: rgba(15, 23, 42, 0.5);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --glass-shadow: rgba(0, 0, 0, 0.5);
+            --text-color: #f8fafc;
+            --input-bg: rgba(255, 255, 255, 0.05);
+            --accent: #818cf8;
+            --accent-hover: #6366f1;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            transition: background-color 0.4s ease, color 0.4s ease;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Анимированный фон (жидкое стекло лучше смотрится на сложном фоне) */
+        .shape {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            z-index: -1;
+            animation: float 10s infinite ease-in-out alternate;
+        }
+        .shape-1 {
+            width: 400px;
+            height: 400px;
+            background: var(--circle-1);
+            top: -100px;
+            left: -100px;
+        }
+        .shape-2 {
+            width: 500px;
+            height: 500px;
+            background: var(--circle-2);
+            bottom: -150px;
+            right: -100px;
+            animation-delay: -5s;
+        }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(50px, 50px) scale(1.1); }
+        }
+
+        /* Основной контейнер Liquid Glass */
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 40px;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 8px 32px 0 var(--glass-shadow);
+            z-index: 1;
+            transform: translateY(0);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s ease;
+        }
+
+        .glass-panel:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px 0 var(--glass-shadow);
+        }
+
+        /* Шапка */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+
+        .logo {
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: -1px;
+            background: linear-gradient(45deg, var(--accent), #e879f9);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Переключатель темы */
+        .theme-switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 26px;
+        }
+        .theme-switch input { display: none; }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(0,0,0,0.2);
+            border-radius: 34px;
+            transition: .4s;
+            border: 1px solid var(--glass-border);
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 4px;
+            bottom: 3px;
+            background-color: var(--text-color);
+            border-radius: 50%;
+            transition: .4s;
+        }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(24px); }
+
+        /* Формы и инпуты */
+        .form-group {
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            opacity: 0.9;
+        }
+
+        input[type="text"], input[type="number"], .file-upload {
+            width: 100%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            background: var(--input-bg);
+            color: var(--text-color);
+            font-size: 15px;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        input[type="text"]:focus, input[type="number"]:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2);
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Кастомный инпут для файлов */
+        .file-upload {
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+        .file-upload:hover {
+            border-color: var(--accent);
+        }
+        .file-upload input[type="file"] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+        }
+        .file-name {
+            font-size: 14px;
+            opacity: 0.7;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Кнопка */
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            background: var(--accent);
+            color: #fff;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .btn:hover {
+            background: var(--accent-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+        }
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        /* Анимация появления модулей */
+        .module {
+            opacity: 0;
+            transform: translateY(20px);
+            animation: slideUp 0.6s forwards;
+        }
+        .module:nth-child(1) { animation-delay: 0.1s; }
+        .module:nth-child(2) { animation-delay: 0.2s; }
+        .module:nth-child(3) { animation-delay: 0.3s; }
+        .module:nth-child(4) { animation-delay: 0.4s; }
+        .module:nth-child(5) { animation-delay: 0.5s; }
+        .module:nth-child(6) { animation-delay: 0.6s; }
+
+        @keyframes slideUp {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .status {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 14px;
+            min-height: 20px;
+            color: var(--accent);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Фоновые элементы для жидкого стекла -->
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+
+    <div class="glass-panel">
+        <div class="header module">
+            <div class="logo">nonmp3</div>
+            <label class="theme-switch" title="Переключить тему">
+                <input type="checkbox" id="themeToggle">
+                <span class="slider"></span>
+            </label>
+        </div>
+
+        <div class="form-group module">
+            <label>MP3 Файл (Обязательно)</label>
+            <div class="file-upload">
+                <span class="file-name" id="audioFileName">Выберите .mp3 файл...</span>
+                <input type="file" id="audioFile" accept="audio/mpeg">
+            </div>
+        </div>
+
+        <div class="form-group module">
+            <label>Обложка (JPG/PNG)</label>
+            <div class="file-upload">
+                <span class="file-name" id="coverFileName">Выберите изображение...</span>
+                <input type="file" id="coverFile" accept="image/jpeg, image/png">
+            </div>
+        </div>
+
+        <div class="form-group module">
+            <label>Название трека</label>
+            <input type="text" id="title" placeholder="Например: Shape of You">
+        </div>
+
+        <div class="form-group module">
+            <label>Автор / Исполнитель</label>
+            <input type="text" id="artist" placeholder="Например: Ed Sheeran">
+        </div>
+
+        <div style="display: flex; gap: 15px;" class="module">
+            <div class="form-group" style="flex: 2;">
+                <label>Альбом</label>
+                <input type="text" id="album" placeholder="Название альбома">
+            </div>
+            <div class="form-group" style="flex: 1;">
+                <label>Год</label>
+                <input type="number" id="year" placeholder="2026">
+            </div>
+        </div>
+
+        <button class="btn module" id="processBtn">Применить и скачать</button>
+        <div class="status" id="statusText"></div>
+    </div>
+
+    <script>
+        // --- Переключение темы ---
+        const themeToggle = document.getElementById('themeToggle');
+        const htmlElement = document.documentElement;
+        
+        // По умолчанию темная (чекбокс не нажат), если нажат - светлая
+        themeToggle.addEventListener('change', (e) => {
+            if (e.target.checked) {
+                htmlElement.setAttribute('data-theme', 'light');
+            } else {
+                htmlElement.setAttribute('data-theme', 'dark');
+            }
+        });
+
+        // --- Обновление названий файлов в UI ---
+        document.getElementById('audioFile').addEventListener('change', function(e) {
+            const fileName = e.target.files[0] ? e.target.files[0].name : 'Выберите .mp3 файл...';
+            document.getElementById('audioFileName').textContent = fileName;
+        });
+
+        document.getElementById('coverFile').addEventListener('change', function(e) {
+            const fileName = e.target.files[0] ? e.target.files[0].name : 'Выберите изображение...';
+            document.getElementById('coverFileName').textContent = fileName;
+        });
+
+        // --- Вспомогательная функция чтения файла ---
+        function readFileAsArrayBuffer(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        // --- Основная логика обработки ---
+        document.getElementById('processBtn').addEventListener('click', async () => {
+            const audioFileInput = document.getElementById('audioFile');
+            const coverFileInput = document.getElementById('coverFile');
+            const statusText = document.getElementById('statusText');
+
+            const title = document.getElementById('title').value.trim();
+            const artist = document.getElementById('artist').value.trim();
+            const album = document.getElementById('album').value.trim();
+            const year = document.getElementById('year').value.trim();
+
+            if (!audioFileInput.files.length) {
+                statusText.style.color = '#ef4444'; // красный
+                statusText.textContent = 'Пожалуйста, выберите MP3 файл!';
+                return;
+            }
+
+            const audioFile = audioFileInput.files[0];
+            statusText.style.color = 'var(--accent)';
+            statusText.textContent = 'Обработка...';
+
+            try {
+                // Читаем MP3 файл
+                const audioBuffer = await readFileAsArrayBuffer(audioFile);
+                
+                // Инициализируем Writer
+                const writer = new ID3Writer(audioBuffer);
+
+                // Добавляем теги, если пользователь их ввел
+                if (title) writer.setFrame('TIT2', title);
+                if (artist) writer.setFrame('TPE1', [artist]);
+                if (album) writer.setFrame('TALB', album);
+                if (year) writer.setFrame('TYER', parseInt(year, 10));
+
+                // Если выбрана обложка
+                if (coverFileInput.files.length) {
+                    const coverBuffer = await readFileAsArrayBuffer(coverFileInput.files[0]);
+                    const coverFile = coverFileInput.files[0];
+                    // Определяем mime тип (по умолчанию jpeg, если png - то png)
+                    const mimeType = coverFile.type === 'image/png' ? 'image/png' : 'image/jpeg';
+                    
+                    writer.setFrame('APIC', {
+                        type: 3,
+                        data: coverBuffer,
+                        description: 'Cover',
+                        useUnicodeEncoding: false
+                    });
+                }
+
+                // Записываем теги
+                writer.addTag();
+
+                // Создаем Blob для скачивания
+                const taggedSongBuffer = writer.getURL(); // getURL возвращает blob url напрямую
+                
+                // Формируем название файла: "Название трека nonmp3.mp3"
+                let outputName = title ? `${title} nonmp3.mp3` : 'track nonmp3.mp3';
+
+                // Инициируем скачивание
+                const link = document.createElement('a');
+                link.href = taggedSongBuffer;
+                link.download = outputName;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                statusText.style.color = '#10b981'; // зеленый
+                statusText.textContent = 'Готово! Файл скачивается.';
+                
+                // Очистка статуса через 3 секунды
+                setTimeout(() => { statusText.textContent = ''; }, 3000);
+
+            } catch (error) {
+                console.error(error);
+                statusText.style.color = '#ef4444';
+                statusText.textContent = 'Произошла ошибка при обработке файла.';
+            }
+        });
+    </script>
+</body>
+</html>
+
